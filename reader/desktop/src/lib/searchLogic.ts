@@ -8,6 +8,7 @@
 // "given (state, input) compute label" lives here.
 
 import type { SearchView, Title } from '$lib/types';
+import { langCode } from '$lib/lang';
 
 /** State of the inline "+ Library" button, per title. Mirrors the
  *  shape used inside the search page; centralising it here keeps the
@@ -38,6 +39,18 @@ export function flattenSearchView(view: SearchView | null | undefined): Title[] 
     }
   }
   return out;
+}
+
+/**
+ * Keep only titles whose own language enum maps to `code`. The curated
+ * /title_list/search response mixes languages — a ?lang=ptb request still
+ * returns hundreds of English featured titles — so without this the
+ * Portuguese landing view would be mostly English. The full all_v3
+ * catalog is already filtered Rust-side (fetch_and_merge); this brings the
+ * curated tier in line with it.
+ */
+export function filterByLanguage(titles: Title[], code: string): Title[] {
+  return titles.filter(t => langCode(t.language) === code);
 }
 
 /**

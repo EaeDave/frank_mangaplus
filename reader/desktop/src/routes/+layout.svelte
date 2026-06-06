@@ -5,6 +5,8 @@
   import { page } from '$app/stores';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import SecretSetup from '$lib/SecretSetup.svelte';
+  import { LANGUAGES } from '$lib/lang';
+  import { selectedLang, setSelectedLang } from '$lib/locale';
 
   let { children } = $props();
 
@@ -43,6 +45,17 @@
       <a href="/" class:active={$page.url.pathname === '/'}>Library</a>
       <a href="/search" class:active={$page.url.pathname === '/search'}>Search</a>
     </nav>
+    <select
+      class="lang-select"
+      aria-label="Catalog language"
+      title="Catalog language"
+      value={$selectedLang}
+      onchange={(e) => setSelectedLang(e.currentTarget.value)}
+    >
+      {#each LANGUAGES as l (l.code)}
+        <option value={l.code}>{l.label}</option>
+      {/each}
+    </select>
     <a
       href={REPO_URL}
       class="github-link"
@@ -118,8 +131,27 @@
     border-bottom-color: var(--accent);
   }
 
-  .github-link {
+  .lang-select {
     margin-left: auto;
+    flex-shrink: 0;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+
+  .lang-select:hover,
+  .lang-select:focus {
+    border-color: var(--accent);
+    outline: none;
+  }
+
+  .github-link {
+    margin-left: 16px;
     display: flex;
     align-items: center;
     color: var(--text-muted);

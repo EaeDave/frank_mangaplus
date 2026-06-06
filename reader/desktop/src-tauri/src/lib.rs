@@ -209,7 +209,7 @@ mod tests {
             title(1, "Bleach (eng)", 0),
             title(2, "Bleach (esp)", 1),
             title(3, "One Piece (eng)", 0),
-            title(4, "Naruto (por)", 3),
+            title(4, "Naruto (ind)", 3),
         ];
         let kept = filter_to_language(input, "eng");
         let names: Vec<_> = kept.iter().map(|t| t.name.as_str()).collect();
@@ -292,9 +292,12 @@ mod tests {
         assert_eq!(lang_str_to_enum("eng"), 0);
         assert_eq!(lang_str_to_enum("esp"), 1);
         assert_eq!(lang_str_to_enum("fra"), 2);
-        assert_eq!(lang_str_to_enum("por"), 3);
-        assert_eq!(lang_str_to_enum("rus"), 4);
-        assert_eq!(lang_str_to_enum("ind"), 5);
+        assert_eq!(lang_str_to_enum("ind"), 3);
+        assert_eq!(lang_str_to_enum("ptb"), 4);
+        assert_eq!(lang_str_to_enum("rus"), 5);
+        assert_eq!(lang_str_to_enum("tha"), 6);
+        assert_eq!(lang_str_to_enum("deu"), 7);
+        assert_eq!(lang_str_to_enum("vie"), 9);
     }
 
     #[test]
@@ -314,7 +317,8 @@ mod tests {
         assert_eq!(lang_str_to_enum("ENG"), 0);
         assert_eq!(lang_str_to_enum("ESP"), 1);
         assert_eq!(lang_str_to_enum("Eng"), 0);
-        assert_eq!(lang_str_to_enum("Por"), 3);
+        assert_eq!(lang_str_to_enum("PTB"), 4);
+        assert_eq!(lang_str_to_enum("Ptb"), 4);
     }
 
     #[test]
@@ -699,13 +703,21 @@ fn warn_unknown_language_once(lang: i32) {
 /// and silently fell through to the English fallback (enum 0) —
 /// quietly serving English titles to a Spanish user.
 fn lang_str_to_enum(lang: &str) -> i32 {
+    // Verified against the live API (June 2026): the int enum is
+    // 0=eng 1=esp 2=fra 3=ind 4=ptb 5=rus 6=tha 7=deu 9=vie. The previous
+    // table (3=por, 4=rus, 5=ind) was wrong and "por" isn't even a valid
+    // code — it only worked because the app shipped English-only (0).
+    // Mirrors LANG_ENUM_TO_CODE in reader/desktop/src/lib/lang.ts.
     match lang.to_ascii_lowercase().as_str() {
         "eng" => 0,
         "esp" => 1,
         "fra" => 2,
-        "por" => 3,
-        "rus" => 4,
-        "ind" => 5,
+        "ind" => 3,
+        "ptb" => 4,
+        "rus" => 5,
+        "tha" => 6,
+        "deu" => 7,
+        "vie" => 9,
         _ => 0, // unknown → behave like English; better than dropping everything
     }
 }

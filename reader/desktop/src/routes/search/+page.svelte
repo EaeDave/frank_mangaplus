@@ -10,9 +10,12 @@
     SubscribedTitlesView,
   } from '$lib/types';
   import TitleCard from '$lib/TitleCard.svelte';
-  import { DEFAULT_LANG, DEFAULT_CLANG } from '$lib/lang';
+  import { titleHref } from '$lib/lang';
+  import { selectedLang } from '$lib/locale';
+  import { get } from 'svelte/store';
   import {
     flattenSearchView,
+    filterByLanguage,
     filterTitles,
     paginate,
     computeButtonLabel,
@@ -64,25 +67,22 @@
   let unlisten: UnlistenFn | null = null;
   let alive = true;
   const favoriteResetTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  // Locale currently in effect for this page session. Captured once at
-  // mount so every IPC and every refresh-event filter agrees, even if
-  // the module-level DEFAULT_LANG ever becomes user-configurable.
-  // Matching on these (not on the module constant) means a future
-  // language-switcher won't drop the in-flight refresh event for the
-  // previous locale.
-  const activeLang = DEFAULT_LANG;
-  const activeClang = DEFAULT_CLANG;
 
   onMount(() => {
     // Register the SWR refresh listener before any catalog fetch can
     // trigger a background refresh. `listen()` itself is async, so guard
     // the late resolution path to avoid leaking after navigation away.
+    // The payload's locale is matched against the CURRENT selection (read
+    // from the store, not a captured constant) so switching language
+    // mid-flight doesn't apply a refresh meant for the previous locale.
     void listen<AllTitlesRefreshedEvent>(
       'all_titles_refreshed',
       ev => {
-        if (ev.payload.lang !== activeLang || ev.payload.clang !== activeClang) {
+        const cur = get(selectedLang);
+        if (ev.payload.lang !== cur || ev.payload.clang !== cur) {
           return;
         }
+        // Rust already filtered the all_v3 merge to this language.
         full = ev.payload.titles ?? [];
         fullStatus = 'ready';
         catalogSource = 'fresh (refreshed)';
@@ -94,31 +94,44 @@
     }).catch(e => {
       console.warn('[search] all_titles_refreshed listener failed:', e);
     });
-
-    void loadCuratedAndLibrary();
   });
 
-  async function loadCuratedAndLibrary() {
+  // (Re)load the curated catalog whenever the selected language changes.
+  // Runs once on mount too. Switching language resets the lazily-loaded
+  // full catalog so the next query refetches it for the new locale.
+  $effect(() => {
+    const lang = $selectedLang;
+    full = [];
+    fullStatus = 'idle';
+    catalogSource = '';
+    void loadCuratedAndLibrary(lang);
+  });
+
+  async function loadCuratedAndLibrary(lang: string) {
     loading = true;
     error = '';
     // Parallel fetches: curated catalog (fast) + library set (for
     // already-in-library indicators). Either can fail independently
     // without blocking the other.
     const curatedP = withIpcTimeout(invoke<SearchView>('search', {
-      lang: activeLang,
-      clang: activeClang,
+      lang,
+      clang: lang,
     }));
     const libP = withIpcTimeout(invoke<SubscribedTitlesView>('get_favorites'));
 
     try {
       const view = await curatedP;
-      if (!alive) return;
-      curated = flattenSearchView(view);
+      // Bail if the user navigated away or switched language while the
+      // request was in flight — otherwise a slow eng response could
+      // clobber the ptb catalog the user just selected.
+      if (!alive || lang !== get(selectedLang)) return;
+      // The curated endpoint mixes languages; keep only the selected one.
+      curated = filterByLanguage(flattenSearchView(view), lang);
     } catch (e) {
-      if (!alive) return;
+      if (!alive || lang !== get(selectedLang)) return;
       error = e instanceof Error ? e.message : String(e);
     } finally {
-      if (alive) loading = false;
+      if (alive && lang === get(selectedLang)) loading = false;
     }
 
     try {
@@ -143,13 +156,16 @@
    *  this returns immediately if there's a warm cache. */
   async function loadFullCatalogIfNeeded() {
     if (fullStatus !== 'idle') return;
+    const lang = get(selectedLang);
     fullStatus = 'loading';
     try {
       const payload = await withIpcTimeout(invoke<AllTitlesPayload>('get_all_titles_cached', {
-        lang: activeLang,
-        clang: activeClang,
+        lang,
+        clang: lang,
       }));
-      if (!alive) return;
+      // Drop the result if the language changed while we were fetching.
+      if (!alive || lang !== get(selectedLang)) return;
+      // Rust already filtered the merge to this language.
       full = payload.titles ?? [];
       fullStatus = 'ready';
       catalogSource = payload.source;
@@ -230,7 +246,7 @@
   {:else if error}
     <div class="empty-state">
       <p>Error: {error}</p>
-      <p><button class="retry-btn" onclick={() => void loadCuratedAndLibrary()}>↻ Retry</button></p>
+      <p><button class="retry-btn" onclick={() => void loadCuratedAndLibrary($selectedLang)}>↻ Retry</button></p>
     </div>
   {:else if filtered.length === 0}
     <div class="empty-state">
@@ -239,7 +255,7 @@
   {:else}
     <div class="title-grid">
       {#each visible as title (title.titleId)}
-        <TitleCard {title}>
+        <TitleCard {title} href={titleHref(title.titleId, $selectedLang)}>
           {#snippet action()}
             {@const inLibrary = libraryIds.has(title.titleId)}
             {@const st = buttonState.get(title.titleId)}

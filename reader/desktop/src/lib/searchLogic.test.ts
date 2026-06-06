@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   flattenSearchView,
+  filterByLanguage,
   filterTitles,
   paginate,
   computeButtonLabel,
@@ -10,15 +11,37 @@ import {
 } from './searchLogic';
 import type { SearchView, Title } from './types';
 
-function title(id: number, name = `t${id}`, author = ''): Title {
+function title(id: number, name = `t${id}`, author = '', language = 0): Title {
   return {
     titleId: id,
     name,
     author,
     portraitImageUrl: '',
-    language: 0,
+    language,
   };
 }
+
+describe('filterByLanguage', () => {
+  // The curated /title_list/search response mixes languages, so a ptb
+  // request still returns English (enum 0) and other titles. Keep only
+  // the ones whose enum maps to the requested code.
+  const mixed = [
+    title(1, 'eng-1', '', 0),
+    title(2, 'ptb-1', '', 4),
+    title(3, 'esp-1', '', 1),
+    title(4, 'ptb-2', '', 4),
+  ];
+
+  it('keeps only titles in the requested language', () => {
+    expect(filterByLanguage(mixed, 'ptb').map(t => t.titleId)).toEqual([2, 4]);
+    expect(filterByLanguage(mixed, 'eng').map(t => t.titleId)).toEqual([1]);
+    expect(filterByLanguage(mixed, 'esp').map(t => t.titleId)).toEqual([3]);
+  });
+
+  it('returns [] when nothing matches', () => {
+    expect(filterByLanguage(mixed, 'rus')).toEqual([]);
+  });
+});
 
 describe('flattenSearchView', () => {
   it('returns [] for null/undefined/empty', () => {

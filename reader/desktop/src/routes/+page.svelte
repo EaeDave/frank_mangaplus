@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import type { SubscribedTitlesView, Title } from '$lib/types';
   import TitleCard from '$lib/TitleCard.svelte';
-  import { langCode } from '$lib/lang';
+  import { langCode, titleHref } from '$lib/lang';
   import { withIpcTimeout } from '$lib/ipcTimeout';
 
   let loading = $state(true);
@@ -52,7 +52,7 @@
       {#each titles as title (title.titleId)}
         <TitleCard
           {title}
-          href="/title/{title.titleId}?lang={langCode(title.language)}"
+          href={titleHref(title.titleId, langCode(title.language))}
         />
       {/each}
     </div>
